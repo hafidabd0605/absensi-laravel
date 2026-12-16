@@ -1,0 +1,45 @@
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.3.37
+Configuration: [project]/phpunit.xml
+
+.............................                                     29 / 29 (100%)
+
+Time: 00:01.613, Memory: 58.50 MB
+
+Absensi (Tests\Feature\Absensi)
+ ✔ Guest and login controls
+ ✔ Disabled account cannot login
+ ✔ Admin pages render
+ ✔ Scan in out duplicates and points
+ ✔ Invalid holiday and weekend scans
+ ✔ Scanner and principal cannot mutate admin data
+ ✔ Teacher scope on lists edits reports qr and permits
+ ✔ Manual edit corrects points and rejects future dates
+ ✔ Crud rejects rfid collision and generates qr
+ ✔ Csv is atomic
+ ✔ Public permit is pending and proof private
+ ✔ Approval records attendance and rejects repeated decision
+ ✔ Approval does not overwrite scan
+ ✔ Report alfa only after close and excludes holiday
+ ✔ Qr svg and csv export
+ ✔ Self check needs secret
+ ✔ Backup roundtrip and rollback on broken relations
+ ✔ Restore requires password and explicit confirmation
+ ✔ Photo zip rejects traversal
+ ✔ Audit never records password
+ ✔ Import siswa duplikat dalam file dibatalkan seluruhnya
+ ✔ Import siswa dan guru memakai fungsi terpisah
+ ✔ Import petugas dan rollback pelanggaran peran
+ ✔ Formulir dan template setiap controller
+ ✔ Ubah siswa dan hapus terpilih tetap transaksional
+
+Arsitektur (Tests\Feature\Arsitektur)
+ ✔ Route langsung menuju fungsi controller
+ ✔ Pemisahan controller service dan model
+
+Import Data Lama (Tests\Feature\ImportDataLama)
+ ✔ Dry run does not modify target and real import preserves login qr history
+ ✔ Duplicate attendance rolls back entire import
+
+OK (29 tests, 612 assertions)

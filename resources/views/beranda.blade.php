@@ -1,0 +1,6 @@
+@extends('tata-letak.aplikasi',['title'=>'Dashboard'])
+@section('main')
+<div class="mb-4"><h2 class="h4">{{ $settings->school_name ?? 'Absensi Sekolah' }}</h2><p class="text-secondary">{{ now()->translatedFormat('l, d F Y') }} &middot; Tahun ajaran {{ $settings->school_year ?? '-' }}</p></div>
+<div class="row">@foreach($counts as $type=>$count)<div class="col-md-6"><div class="small-box text-bg-{{ $type==='siswa'?'primary':'success' }}"><div class="inner"><h3>{{ $count['hadir'] }} <small class="fs-5">/ {{ $count['total'] }}</small></h3><p>{{ ucfirst($type) }} hadir hari ini</p></div><a href="/presensi/{{ $type }}" class="small-box-footer">Lihat presensi</a></div></div>@endforeach</div>
+<div class="card"><div class="card-body"><h3 class="h5">Akses cepat</h3><div class="d-flex flex-wrap gap-2">@can('presensi.scan')<a class="btn btn-primary" href="/scan">Scan QR / RFID</a>@endcan @can('attendance.view')<a class="btn btn-outline-primary" href="/laporan">Laporan kehadiran</a>@endcan @if(\App\Services\AksesService::boleh(auth()->user(),'permits.manage') || \App\Services\AksesService::boleh(auth()->user(),'teacher.access'))<a class="btn btn-outline-primary" href="/perizinan">Pengajuan izin</a>@endif</div></div></div>
+@stop
