@@ -24,8 +24,13 @@ class ImportDataLamaService
                     throw new \RuntimeException("Tabel sumber wajib $required tidak ditemukan.");
                 }
             }
-            // IDs, QR strings and all attendance history are preserved.
+            // Master dan akun tetap diimpor; presensi lama sengaja tidak dipindahkan.
             foreach (CadanganService::TABEL as $table) {
+                if (in_array($table, ['tb_presensi_siswa', 'tb_presensi_guru', 'tb_kegiatan', 'tb_jadwal_kegiatan'], true)) {
+                    $peringatan[] = "Tabel $table dilewati; presensi dimulai kosong dan pengaturan kegiatan memakai target.";
+
+                    continue;
+                }
                 if ($table === 'users') {
                     foreach ($source->table('users')->get() as $u) {
 

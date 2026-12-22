@@ -8,8 +8,10 @@ use App\Http\Controllers\GuruController;
 use App\Http\Controllers\HariLiburController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\JurusanController;
+use App\Http\Controllers\KegiatanController;
 use App\Http\Controllers\KelasController;
 use App\Http\Controllers\LaporanController;
+use App\Http\Controllers\LaporanPresensiController;
 use App\Http\Controllers\PengaturanController;
 use App\Http\Controllers\PerizinanController;
 use App\Http\Controllers\PetugasController;
@@ -34,7 +36,7 @@ Route::get('/presensi/siswa', [PresensiController::class, 'daftarPresensiSiswa']
 Route::post('/presensi/siswa/{id}', [PresensiController::class, 'ubahPresensiSiswa'])->middleware(['auth', 'permission:attendance.edit'])->whereNumber('id');
 Route::get('/presensi/guru', [PresensiController::class, 'daftarPresensiGuru'])->middleware(['auth', 'permission:attendance.view']);
 Route::post('/presensi/guru/{id}', [PresensiController::class, 'ubahPresensiGuru'])->middleware(['auth', 'permission:attendance.edit'])->whereNumber('id');
-Route::get('/laporan', [LaporanController::class, 'tampilkanLaporan'])->middleware(['auth', 'permission:attendance.view']);
+Route::get('/laporan', [LaporanPresensiController::class, 'index'])->middleware(['auth', 'permission:attendance.view'])->name('laporan.presensi');
 Route::get('/perizinan', [PerizinanController::class, 'daftarIzin'])->middleware(['auth']);
 Route::post('/perizinan/{id}', [PerizinanController::class, 'konfirmasiIzin'])->middleware(['auth'])->whereNumber('id');
 Route::delete('/perizinan/{id}', [PerizinanController::class, 'hapusIzin'])->middleware(['auth'])->whereNumber('id');
@@ -108,3 +110,9 @@ Route::delete('/admin/petugas/{id}', [PetugasController::class, 'hapusPetugas'])
 Route::get('/admin/petugas/template', [ImportController::class, 'templatePetugas'])->middleware(['auth', 'permission:petugas.manage']);
 Route::post('/admin/petugas/import', [ImportController::class, 'importPetugas'])->middleware(['auth', 'permission:petugas.manage']);
 Route::post('/admin/siswa/bulk-delete', [SiswaController::class, 'hapusSiswaTerpilih'])->middleware(['auth', 'permission:students.manage']);
+
+Route::get('/presensi/kegiatan', [KegiatanController::class, 'daftarKegiatan'])->middleware(['auth', 'permission:settings.manage']);
+Route::post('/presensi/kegiatan', [KegiatanController::class, 'tambahKegiatan'])->middleware(['auth', 'permission:settings.manage']);
+Route::post('/presensi/kegiatan/{id}/jadwal', [KegiatanController::class, 'ubahJadwal'])->middleware(['auth', 'permission:settings.manage'])->whereNumber('id');
+Route::post('/presensi/siswa/{id}/kegiatan', [PresensiController::class, 'simpanKegiatanSiswa'])->middleware(['auth', 'permission:attendance.edit'])->whereNumber('id');
+Route::post('/presensi/guru/{id}/kegiatan', [PresensiController::class, 'simpanKegiatanGuru'])->middleware(['auth', 'permission:attendance.edit'])->whereNumber('id');

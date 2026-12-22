@@ -22,7 +22,7 @@ class LaporanService
         }
         $all = ($d['export'] ?? null) === 'csv';
         $people = $all ? $people->orderBy("nama_$type")->get() : $people->orderBy("nama_$type")->paginate(30)->withQueryString();
-        $records = DB::table("tb_presensi_$type")->whereIn("id_$type", $people->pluck("id_$type"))->whereBetween('tanggal', [$from, $to])->get()->groupBy("id_$type");
+        $records = DB::table("tb_presensi_$type")->where('id_kegiatan', DB::table('tb_kegiatan')->where('kode_lama', 'masuk')->value('id'))->whereIn("id_$type", $people->pluck("id_$type"))->whereBetween('tanggal', [$from, $to])->get()->groupBy("id_$type");
         $days = [];
         foreach (CarbonPeriod::create($from, $to) as $day) {
             if ($day->toDateString() <= today()->toDateString() && PresensiService::hariKerja($day->toDateString())) {
@@ -60,7 +60,16 @@ class LaporanService
         if (! $p) {
             throw ValidationException::withMessages(['nomor' => 'Identitas atau kode kartu tidak sesuai.']);
         }
-        $rows = DB::table("tb_presensi_$type")->where("id_$type", $p->{"id_$type"})->whereBetween('tanggal', [$d['month'].'-01', Carbon::parse($d['month'].'-01')->endOfMonth()->toDateString()])->orderBy('tanggal')->get();
+        $masuk = DB::table('tb_kegiatan')->where('kode_lama', 'masuk')->value('id');
+        $pulang = DB::table('tb_kegiatan')->where('kode_lama', 'pulang')->value('id');
+        $rows = DB::table("tb_presensi_$type as masuk")
+            ->leftJoin("tb_presensi_$type as pulang", function ($join) use ($type, $pulang) {
+                $join->on("masuk.id_$type", '=', "pulang.id_$type")->on('masuk.tanggal', '=', 'pulang.tanggal')->where('pulang.id_kegiatan', $pulang);
+            })
+            ->where('masuk.id_kegiatan', $masuk)
+            ->where("masuk.id_$type", $p->{"id_$type"})
+            ->whereBetween('masuk.tanggal', [$d['month'].'-01', Carbon::parse($d['month'].'-01')->endOfMonth()->toDateString()])
+            ->select('masuk.*', 'masuk.jam as jam_masuk', 'pulang.jam as jam_keluar')->orderBy('masuk.tanggal')->get();
 
         return ['rows' => $rows, 'person' => $p->{"nama_$type"}];
     }

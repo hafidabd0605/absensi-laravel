@@ -72,11 +72,12 @@ class PerizinanService
                 $person = DB::table("tb_$type")->where($key, $permit->$key)->lockForUpdate()->firstOrFail();
                 foreach (CarbonPeriod::create($permit->tanggal_mulai, $permit->tanggal_selesai) as $day) {
                     $date = $day->toDateString();
-                    if (! PresensiService::hariKerja($date)) {
+                    $kegiatan = app(KegiatanService::class)->jadwalPada($date)->filter(fn ($k) => $k->kode_lama && $k->terjadwal)->pluck('id');
+                    if ($kegiatan->isEmpty()) {
                         continue;
                     }
                     // Approval cannot silently replace an existing attendance record.
-                    if (DB::table("tb_presensi_$type")->where($key, $person->$key)->where('tanggal', $date)->exists()) {
+                    if (DB::table("tb_presensi_$type")->where($key, $person->$key)->where('tanggal', $date)->whereIn('id_kegiatan', $kegiatan)->exists()) {
                         throw ValidationException::withMessages(['status' => "Presensi $date sudah ada. Periksa presensi sebelum menyetujui."]);
                     }
                     $this->presensi->simpanPresensiManual($type, $person->$key, ['tanggal' => $date, 'id_kehadiran' => $permit->tipe_izin === 'Sakit' ? 2 : 3, 'keterangan' => mb_substr($permit->alasan, 0, 255)]);

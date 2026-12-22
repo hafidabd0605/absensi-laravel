@@ -10,143 +10,124 @@ use Illuminate\Validation\ValidationException;
 
 class PresensiService
 {
-    public static function hariKerja(string $date): bool
+    public static function hariKerja(string $tanggal): bool
     {
-        $settings = DB::table('general_settings')->first();
+        $pengaturan = DB::table('general_settings')->first();
 
-        return in_array((string) Carbon::parse($date)->dayOfWeekIso, explode(',', $settings->hari_kerja ?? '1,2,3,4,5')) && ! DB::table('tb_hari_libur')->where('tanggal', $date)->exists();
+        return in_array((string) Carbon::parse($tanggal)->dayOfWeekIso, explode(',', $pengaturan->hari_kerja ?? '1,2,3,4,5')) && ! DB::table('tb_hari_libur')->where('tanggal', $tanggal)->exists();
     }
 
-    public function catatScan(string $code, string $mode): array
+    public function dataScan(): array
     {
-        $date = now()->toDateString();
-        if (! self::hariKerja($date)) {
-            throw ValidationException::withMessages(['unique_code' => 'Hari ini bukan hari kerja atau merupakan hari libur.']);
-        }
-        $matches = [];
-        foreach (['siswa', 'guru'] as $type) {
-            foreach (DB::table("tb_$type")->where('unique_code', $code)->orWhere('rfid_code', $code)->get() as $person) {
-                $matches[] = [$type, $person];
+        $tanggal = today()->toDateString();
+
+        return ['tanggal' => $tanggal, 'kegiatan' => app(KegiatanService::class)->jadwalPada($tanggal)->filter(fn ($k) => $k->terjadwal)->values()];
+    }
+
+    public function catatScan(string $kode, int|string $pilihan, ?string $tanggalScan = null): array
+    {
+        $cocok = [];
+        foreach (['siswa', 'guru'] as $jenis) {
+            foreach (DB::table('tb_'.$jenis)->where('unique_code', $kode)->orWhere('rfid_code', $kode)->get() as $orang) {
+                $cocok[] = [$jenis, $orang];
             }
         }
-        if (count($matches) !== 1) {
+        if (count($cocok) !== 1) {
             throw ValidationException::withMessages(['unique_code' => 'Kode tidak ditemukan atau tidak unik. Hubungi admin.']);
         }
-        [$type,$person] = $matches[0];
-        $key = "id_$type";
-        $id = $person->$key;
+        [$jenis, $orang] = $cocok[0];
+        $id = $orang->{'id_'.$jenis};
+        $tanggal = today()->toDateString();
+        if ($tanggalScan !== null && $tanggalScan !== $tanggal) {
+            throw ValidationException::withMessages(['tanggal_scan' => 'Tanggal sudah berganti. Muat ulang halaman untuk memilih jadwal hari ini.']);
+        }
 
-        return DB::transaction(function () use ($type, $person, $key, $id, $date, $mode) {
-            // Serialize scans and permit approvals for the same person, including first scan.
-            DB::table("tb_$type")->where($key, $id)->lockForUpdate()->first();
-            $q = DB::table("tb_presensi_$type")->where($key, $id)->where('tanggal', $date);
-            $row = $q->lockForUpdate()->first();
-            $time = now()->format('H:i:s');
-            if ($mode === 'masuk') {
-                if ($row) {
-                    throw ValidationException::withMessages(['unique_code' => 'Presensi hari ini sudah tercatat.']);
-                }
-                $limit = DB::table('general_settings')->value('jam_masuk_limit') ?? '07:00:00';
-                $late = $type === 'siswa' ? max(0, (int) Carbon::parse("$date $limit")->diffInMinutes(now(), false)) : 0;
-                $data = [$key => $id, 'tanggal' => $date, 'jam_masuk' => $time, 'id_kehadiran' => 1, 'menit_keterlambatan' => $late];
-                if ($type === 'siswa') {
-                    $data['id_kelas'] = $person->id_kelas;
-                }
-                $attendanceId = DB::table("tb_presensi_$type")->insertGetId($data, 'id_presensi');
-                if ($late > 0) {
-                    DB::table('tb_siswa')->where($key, $id)->increment('poin_pelanggaran');
-                }
-            } else {
-                if (! $row || ! $row->jam_masuk || $row->id_kehadiran !== 1) {
+        return DB::transaction(function () use ($jenis, $orang, $id, $tanggal, $pilihan) {
+            DB::table('tb_'.$jenis)->where('id_'.$jenis, $id)->lockForUpdate()->firstOrFail();
+            $kegiatan = DB::table('tb_kegiatan')->where(is_int($pilihan) ? 'id' : 'kode_lama', $pilihan)->lockForUpdate()->firstOrFail();
+            $query = DB::table('tb_presensi_'.$jenis)->where('id_'.$jenis, $id)->where('tanggal', $tanggal)->where('id_kegiatan', $kegiatan->id);
+            if ($query->exists()) {
+                throw ValidationException::withMessages(['unique_code' => 'Presensi kegiatan ini sudah tercatat.']);
+            }
+            if ($kegiatan->kode_lama === 'pulang') {
+                $masuk = DB::table('tb_presensi_'.$jenis)->where('id_'.$jenis, $id)->where('tanggal', $tanggal)->where('id_kegiatan', DB::table('tb_kegiatan')->where('kode_lama', 'masuk')->value('id'))->first();
+                if (! $masuk || (int) $masuk->id_kehadiran !== 1 || ! $masuk->jam) {
                     throw ValidationException::withMessages(['unique_code' => 'Belum tercatat absen masuk.']);
                 }
-                if ($row->jam_keluar) {
-                    throw ValidationException::withMessages(['unique_code' => 'Absen pulang sudah tercatat.']);
-                }
-                $data = ['jam_keluar' => $time];
-                $q->update($data);
-                $attendanceId = $row->id_presensi;
             }
-            AuditService::catat('scan-'.$mode, "tb_presensi_$type", $attendanceId, $row ? (array) $row : null, $data);
-            if (config('services.fonnte.enabled') && $person->no_hp) {
-                KirimWhatsapp::dispatch($person->no_hp, $person->{"nama_$type"}." tercatat $mode pada $date $time.")->afterCommit();
+            $jam = now()->format('H:i:s');
+            $idPresensi = $this->simpanKegiatan($jenis, $id, ['id_kegiatan' => $kegiatan->id, 'tanggal' => $tanggal, 'id_kehadiran' => 1, 'jam' => $jam, 'keterangan' => '']);
+            AuditService::catat('scan-'.($kegiatan->kode_lama ?? 'kegiatan'), 'tb_presensi_'.$jenis, $idPresensi);
+            if (config('services.fonnte.enabled') && $orang->no_hp) {
+                KirimWhatsapp::dispatch($orang->no_hp, $orang->{'nama_'.$jenis}." tercatat {$kegiatan->nama} pada $tanggal $jam.")->afterCommit();
             }
 
-            return ['message' => $person->{"nama_$type"}." — absen $mode berhasil ($time).", 'type' => $type, 'id' => $attendanceId];
+            return ['message' => $orang->{'nama_'.$jenis}." — absen {$kegiatan->nama} berhasil ($jam).", 'type' => $jenis, 'id' => $idPresensi, 'id_kegiatan' => $kegiatan->id, 'kegiatan' => $kegiatan->nama];
         }, 3);
     }
 
-    public function simpanPresensiManual(string $type, int $id, array $data): void
+    public function simpanKegiatan(string $jenis, int $id, array $data): int
     {
-        DB::transaction(function () use ($type, $id, $data) {
-            $key = "id_$type";
-            $person = DB::table("tb_$type")->where($key, $id)->lockForUpdate()->firstOrFail();
-            $where = [$key => $id, 'tanggal' => $data['tanggal']];
-            $old = DB::table("tb_presensi_$type")->where($where)->first();
-            if ($type === 'siswa') {
-                $data['id_kelas'] = $old?->id_kelas ?? $person->id_kelas;
+        abort_unless(in_array($jenis, ['siswa', 'guru'], true), 404);
+
+        return DB::transaction(function () use ($jenis, $id, $data) {
+            $orang = DB::table('tb_'.$jenis)->where('id_'.$jenis, $id)->lockForUpdate()->firstOrFail();
+            DB::table('tb_kegiatan')->where('id', $data['id_kegiatan'])->lockForUpdate()->firstOrFail();
+            $kegiatan = app(KegiatanService::class)->jadwalPada($data['tanggal'])->firstWhere('id', $data['id_kegiatan']);
+            if (! $kegiatan?->terjadwal) {
+                throw ValidationException::withMessages(['id_kegiatan' => 'Kegiatan tidak dijadwalkan pada tanggal tersebut atau tanggal merupakan hari libur.']);
             }
-            if ((int) $data['id_kehadiran'] !== 1) {
-                $data['jam_masuk'] = null;
-                $data['jam_keluar'] = null;
-                $data['menit_keterlambatan'] = 0;
-            } else {
-                $limit = DB::table('general_settings')->value('jam_masuk_limit') ?? '07:00:00';
-                $data['menit_keterlambatan'] = $type === 'siswa' && ! empty($data['jam_masuk']) ? max(0, (int) Carbon::parse($data['tanggal'].' '.$limit)->diffInMinutes(Carbon::parse($data['tanggal'].' '.$data['jam_masuk']), false)) : 0;
+            $kunci = ['id_'.$jenis => $id, 'id_kegiatan' => $kegiatan->id, 'tanggal' => $data['tanggal']];
+            $tabel = 'tb_presensi_'.$jenis;
+            $lama = DB::table($tabel)->where($kunci)->first();
+            $jam = (int) $data['id_kehadiran'] === 1 ? ($data['jam'] ?? null) : null;
+            $terlambat = 0;
+            if ($jenis === 'siswa' && $kegiatan->kode_lama === 'masuk' && $jam) {
+                $batas = DB::table('general_settings')->value('jam_masuk_limit') ?? '07:00:00';
+                $terlambat = max(0, (int) Carbon::parse($data['tanggal'].' '.$batas)->diffInMinutes(Carbon::parse($data['tanggal'].' '.$jam), false));
             }
-            if ($type === 'siswa') {
-                $delta = (int) ($data['menit_keterlambatan'] > 0) - (int) (($old->menit_keterlambatan ?? 0) > 0);
-                if ($delta) {
-                    DB::table('tb_siswa')->where($key, $id)->update(['poin_pelanggaran' => max(0, $person->poin_pelanggaran + $delta)]);
+            $isi = ['id_kehadiran' => (int) $data['id_kehadiran'], 'jam' => $jam, 'keterangan' => $data['keterangan'] ?? '', 'menit_keterlambatan' => $terlambat, 'created_at' => $lama?->created_at ?? now(), 'updated_at' => now()];
+            if ($jenis === 'siswa') {
+                $isi['id_kelas'] = $lama?->id_kelas ?? $orang->id_kelas;
+                $selisih = (int) ($terlambat > 0) - (int) (($lama->menit_keterlambatan ?? 0) > 0);
+                if ($selisih) {
+                    DB::table('tb_siswa')->where('id_siswa', $id)->update(['poin_pelanggaran' => max(0, $orang->poin_pelanggaran + $selisih)]);
                 }
             }
-            DB::table("tb_presensi_$type")->updateOrInsert($where, $data);
-            $new = DB::table("tb_presensi_$type")->where($where)->first();
-            AuditService::catat('edit-presensi', "tb_presensi_$type", $new->id_presensi, $old ? (array) $old : null, (array) $new);
-        });
+            DB::table($tabel)->updateOrInsert($kunci, $isi);
+            $idPresensi = DB::table($tabel)->where($kunci)->value('id_presensi');
+            AuditService::catat('simpan-presensi-kegiatan', $tabel, $idPresensi, $lama ? (array) $lama : null, $isi + $kunci);
+
+            return $idPresensi;
+        }, 3);
     }
 
-    private function dataPresensi(string $type, array $filter, Pengguna $pengguna): array
+    public function simpanPresensiManual(string $jenis, int $id, array $data): void
     {
-        $date = ($filter['tanggal'] ?? today()->toDateString());
-        $people = CakupanDataService::daftarOrang($type, $pengguna);
-        if ($type === 'siswa' && ! empty($filter['id_kelas'])) {
-            $people->where('id_kelas', $filter['id_kelas']);
-        }
-        $people = $people->orderBy("nama_$type")->paginate(50)->withQueryString();
-        $attendance = DB::table("tb_presensi_$type")->where('tanggal', $date)->whereIn("id_$type", $people->pluck("id_$type"))->get()->keyBy("id_$type");
-        $classes = DB::table('tb_kelas')->whereNull('deleted_at');
-        if (! AksesService::adminSekolah($pengguna)) {
-            $classes->where('id_wali_kelas', $pengguna->id_guru);
-        }
-        $closed = PresensiService::hariKerja($date) && ($date < today()->toDateString() || ($date === today()->toDateString() && now()->format('H:i:s') >= (DB::table('general_settings')->value('jam_pulang_standard') ?? '15:00:00')));
-
-        return compact('type', 'date', 'people', 'attendance', 'closed') + ['classes' => $classes->get(), 'working' => PresensiService::hariKerja($date)];
-    }
-
-    public function daftarPresensiSiswa(array $filter, Pengguna $pengguna): array
-    {
-        return $this->dataPresensi('siswa', $filter, $pengguna);
+        // Endpoint harian dan perizinan tetap mengisi kegiatan dasar yang terjadwal.
+        DB::transaction(function () use ($jenis, $id, $data) {
+            DB::table('tb_'.$jenis)->where('id_'.$jenis, $id)->lockForUpdate()->firstOrFail();
+            $jadwal = app(KegiatanService::class)->jadwalPada($data['tanggal'])->filter(fn ($k) => $k->kode_lama && $k->terjadwal);
+            foreach ($jadwal as $kegiatan) {
+                $jam = $data[$kegiatan->kode_lama === 'masuk' ? 'jam_masuk' : 'jam_keluar'] ?? null;
+                if ($kegiatan->kode_lama === 'pulang' && (int) $data['id_kehadiran'] === 1 && ! $jam) {
+                    continue;
+                }
+                $this->simpanKegiatan($jenis, $id, ['id_kegiatan' => $kegiatan->id, 'tanggal' => $data['tanggal'], 'id_kehadiran' => $data['id_kehadiran'], 'jam' => $jam, 'keterangan' => $data['keterangan'] ?? '']);
+            }
+        }, 3);
     }
 
     public function ubahPresensiSiswa(int $id, array $data, Pengguna $pengguna): void
     {
         CakupanDataService::ambilOrang('siswa', $id, $pengguna);
-
-        $data['keterangan'] = $data['keterangan'] ?? '';
         $this->simpanPresensiManual('siswa', $id, $data);
-    }
-
-    public function daftarPresensiGuru(array $filter, Pengguna $pengguna): array
-    {
-        return $this->dataPresensi('guru', $filter, $pengguna);
     }
 
     public function ubahPresensiGuru(int $id, array $data, Pengguna $pengguna): void
     {
         CakupanDataService::ambilOrang('guru', $id, $pengguna);
         abort_unless(AksesService::adminSekolah($pengguna), 403);
-        $data['keterangan'] = $data['keterangan'] ?? '';
         $this->simpanPresensiManual('guru', $id, $data);
     }
 }

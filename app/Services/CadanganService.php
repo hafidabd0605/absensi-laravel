@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
 
 class CadanganService
 {
-    public const TABEL = ['tb_jurusan', 'tb_guru', 'tb_kelas', 'tb_siswa', 'users', 'tb_kehadiran', 'general_settings', 'tb_hari_libur', 'tb_presensi_guru', 'tb_presensi_siswa', 'tb_perizinan', 'tb_audit_logs'];
+    public const TABEL = ['tb_jurusan', 'tb_guru', 'tb_kelas', 'tb_siswa', 'users', 'tb_kehadiran', 'general_settings', 'tb_hari_libur', 'tb_kegiatan', 'tb_jadwal_kegiatan', 'tb_presensi_guru', 'tb_presensi_siswa', 'tb_perizinan', 'tb_audit_logs'];
 
     public static function eksporData(): array
     {
@@ -19,7 +19,7 @@ class CadanganService
                 $data[$t] = DB::table($t)->orderBy(self::kunciUtama($t))->get()->map(fn ($r) => (array) $r)->all();
             }
 
-            return ['format' => 'absensi-laravel-v1', 'created_at' => now()->toIso8601String(), 'tables' => $data];
+            return ['format' => 'absensi-laravel-v2', 'created_at' => now()->toIso8601String(), 'tables' => $data];
         });
     }
 
@@ -32,8 +32,8 @@ class CadanganService
 
     public static function pulihkanData(array $backup): void
     {
-        if (($backup['format'] ?? '') !== 'absensi-laravel-v1' || array_keys($backup['tables'] ?? []) !== self::TABEL) {
-            throw new \InvalidArgumentException('Format backup tidak sesuai.');
+        if (($backup['format'] ?? '') !== 'absensi-laravel-v2' || array_keys($backup['tables'] ?? []) !== self::TABEL) {
+            throw new \InvalidArgumentException('Format backup tidak sesuai struktur presensi per kegiatan. Gunakan backup versi terbaru; data presensi format lama tidak dikonversi.');
         }
         foreach (self::TABEL as $table) {
             if (! is_array($backup['tables'][$table])) {
