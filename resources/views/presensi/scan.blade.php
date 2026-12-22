@@ -66,6 +66,31 @@
             waktuTerakhir = 0,
             pembaca;
 
+        // Suara TIT ketika presensi berhasil
+        function bunyiBerhasil() {
+            const audioContext = new(window.AudioContext || window.webkitAudioContext)();
+
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(1500, audioContext.currentTime);
+
+            gain.gain.setValueAtTime(0.5, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(
+                0.001,
+                audioContext.currentTime + 0.15
+            );
+
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.15);
+
+            oscillator.onended = () => audioContext.close();
+        }
+
         function aturTombol() {
             pilihan.disabled = sibuk || kedaluwarsa || !adaJadwal;
             kode.disabled = tombolSimpan.disabled = tombolKamera.disabled = sibuk || kedaluwarsa || !pilihan.value;
@@ -102,8 +127,17 @@
                     return;
                 }
                 const isi = await respons.json();
-                tampilkan(isi.errors ? Object.values(isi.errors).flat().join(' ') : (isi.message ||
-                    'Presensi gagal dicatat.'), respons.ok);
+                if (respons.ok && !isi.errors) {
+                    tampilkan(isi.message || 'Presensi berhasil dicatat.', true);
+                    bunyiBerhasil();
+                } else {
+                    tampilkan(
+                        isi.errors ?
+                        Object.values(isi.errors).flat().join(' ') :
+                        (isi.message || 'Presensi gagal dicatat.'),
+                        false
+                    );
+                }
                 if (isi.errors?.tanggal_scan) {
                     kedaluwarsa = true;
                     pembaca?.reset();
