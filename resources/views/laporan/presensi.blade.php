@@ -67,7 +67,7 @@
                                 <i class="bi bi-search"></i> Tampilkan
                             </button>
 
-                            <button type="button" onclick="window.print()" class="btn btn-outline-secondary">
+                            <button type="button" onclick="cetakLaporan(this)" class="btn btn-outline-secondary">
                                 <i class="bi bi-printer"></i> Cetak
                             </button>
                         </div>
@@ -270,4 +270,17 @@
             }
         }
     </style>
+    <script>
+        function cetakLaporan(button) {
+            const form = button.closest('form');
+            const params = new URLSearchParams(new FormData(form));
+
+            params.set('cetak', '1');
+
+            window.open(
+                `{{ route('laporan.presensi') }}?${params.toString()}`,
+                '_blank'
+            );
+        }
+    </script>
 @endpush

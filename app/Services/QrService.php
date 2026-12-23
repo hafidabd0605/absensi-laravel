@@ -13,28 +13,17 @@ class QrService
     private const UKURAN = 300;      // sisi QR (px)
     private const TINGGI_TEKS = 80;  // area teks di bawah QR (px)
 
-    private function cakupanQr(Pengguna $pengguna, string $type)
-    {
-        abort_unless(in_array($type, ['siswa', 'guru']), 404);
-        if (AksesService::boleh($pengguna, 'qr.generate')) {
-            return DB::table("tb_$type");
-        }
-        abort_unless($type === 'guru' && $pengguna->id_guru && AksesService::boleh($pengguna, 'teacher.access'), 403);
-
-        return DB::table('tb_guru')->where('id_guru', $pengguna->id_guru);
-    }
-
     /** Kolom yang dibutuhkan untuk kartu: id, nama, nomor (NIS/NUPTK), kode */
     private function kolomKartu(string $type): array
     {
         return $type === 'siswa'
-            ? ['id_siswa', 'nama_siswa', 'nis', 'unique_code']
+            ? ['id_siswa', 'nama_siswa', 'nis', 'unique_code', DB::raw('CONCAT_WS(" ", tingkat, jurusan, index_kelas) AS nama_kelas')]
             : ['id_guru', 'nama_guru', 'nuptk', 'unique_code'];
     }
 
     private function nomorKolom(string $type): string
     {
-        return $type === 'siswa' ? 'nis' : 'nuptk';
+        return $type === 'siswa' ? 'nama_kelas' : 'nuptk';
     }
 
     // ---------- render kartu ----------
@@ -96,7 +85,7 @@ class QrService
 
         $this->teksTengah($img, $nama, 15, $h + 25, $hitam, $w);
         if ($nomor !== '') {
-            $this->teksTengah($img, $nomor, 13, $h + 52, $abu, $w);
+            $this->teksTengah($img, $nomor, 13, $h + 52, $hitam, $w);
         }
 
         ob_start();
@@ -116,7 +105,7 @@ class QrService
         $nomor = (string) ($p->{$this->nomorKolom($type)} ?? '');
 
         $disk = Storage::disk('local');
-        $path = 'qr/' . self::UKURAN . '/' . sha1($p->unique_code . '|' . $nama . '|' . $nomor . '|' . self::UKURAN) . '.png';
+        $path = 'qr/' . self::UKURAN . '/' . sha1($p->unique_code . '|' . $nama . '|' . $nomor . '|' . self::UKURAN) . '|v2.png';
 
         if ($disk->exists($path)) {
             return $disk->get($path);
@@ -132,11 +121,17 @@ class QrService
 
     public function daftarQr(array $filter, Pengguna $pengguna): array
     {
-        $bolehSemua = AksesService::boleh($pengguna, 'qr.generate');
-        $type = $filter['type'] ?? ($bolehSemua ? 'siswa' : 'guru');
+        $type = $filter['type'] ?? 'siswa';
 
-        $q = $this->cakupanQr($pengguna, $type);
-        if ($type === 'siswa' && ! empty($filter['id_kelas'])) {
+        abort_unless(in_array($type, ['siswa', 'guru']), 404);
+
+        $q = DB::table("tb_$type");
+        if ($type == 'siswa') {
+            $q->join('tb_kelas', 'tb_siswa.id_kelas', '=', 'tb_kelas.id_kelas')
+                ->join('tb_jurusan', 'tb_kelas.id_jurusan', '=', 'tb_jurusan.id');
+        }
+
+        if ($type === 'siswa' && !empty($filter['id_kelas'])) {
             $q->where('id_kelas', $filter['id_kelas']);
         }
 
@@ -145,8 +140,10 @@ class QrService
             ->paginate(24)
             ->withQueryString()
             ->through(function ($p) use ($type) {
-                $p->qr = 'data:image/png;base64,' . base64_encode($this->kartuPng($p, $type));
-                unset($p->unique_code); // jangan ikut ke view
+                $p->qr = 'data:image/png;base64,' .
+                    base64_encode($this->kartuPng($p, $type));
+
+                unset($p->unique_code);
 
                 return $p;
             });
@@ -156,28 +153,48 @@ class QrService
 
     private function buatGambarQr(string $type, int $id, Pengguna $pengguna): string
     {
-        $p = $this->cakupanQr($pengguna, $type)
+        abort_unless(in_array($type, ['siswa', 'guru']), 404);
+
+        $p = DB::table("tb_$type")
             ->where("id_$type", $id)
             ->select($this->kolomKartu($type))
-            ->firstOrFail();
+            ->first();
+
+        abort_if(!$p, 404);
 
         return $this->kartuPng($p, $type);
     }
 
     private function buatArsipQr(string $type, Pengguna $pengguna): string
     {
+        abort_unless(in_array($type, ['siswa', 'guru']), 404);
+
         $tmp = tempnam(sys_get_temp_dir(), 'qr-');
+
         $zip = new \ZipArchive;
         $zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
 
-        $rows = $this->cakupanQr($pengguna, $type)->select($this->kolomKartu($type))->cursor();
+        $rows = DB::table("tb_$type")
+            ->select($this->kolomKartu($type))
+            ->cursor();
+
         foreach ($rows as $p) {
-            $zip->addFromString($p->{"nama_$type"} . "-" . $type . '-' . $p->{"id_$type"} . '.png', $this->kartuPng($p, $type));
+            $namaFile = $p->{"nama_$type"} . "-" .
+                $type . "-" . $p->{"id_$type"} . ".png";
+
+            $zip->addFromString(
+                $namaFile,
+                $this->kartuPng($p, $type)
+            );
         }
 
-        if (! $zip->numFiles) {
-            $zip->addFromString('README.txt', 'Belum ada data untuk QR.');
+        if (!$zip->numFiles) {
+            $zip->addFromString(
+                'README.txt',
+                'Belum ada data untuk QR.'
+            );
         }
+
         $zip->close();
 
         return $tmp;

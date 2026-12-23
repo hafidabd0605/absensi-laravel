@@ -303,16 +303,22 @@ class LaporanPresensiController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        return view('laporan.presensi', compact(
-            'jenis',
-            'mulai',
-            'sampai',
-            'kelas',
-            'orang',
-            'kolomTanggal',
-            'daftarKegiatan',
-            'daftarKelas',
-            'laporan'
-        ));
+        $data = compact(
+    'jenis',
+    'mulai',
+    'sampai',
+    'kelas',
+    'orang',
+    'kolomTanggal',
+    'daftarKegiatan',
+    'daftarKelas',
+    'laporan'
+);
+
+if ($request->boolean('cetak')) {
+    return view('laporan.presensi-cetak', $data);
+}
+
+return view('laporan.presensi', $data);
     }
 }
