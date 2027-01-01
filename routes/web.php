@@ -46,6 +46,7 @@ Route::get('/qr/siswa/zip', [QrController::class, 'unduhArsipQrSiswa'])->middlew
 Route::get('/qr/siswa/{id}', [QrController::class, 'tampilkanQrSiswa'])->middleware(['auth'])->whereNumber('id');
 Route::get('/qr/guru/zip', [QrController::class, 'unduhArsipQrGuru'])->middleware(['auth']);
 Route::get('/qr/guru/{id}', [QrController::class, 'tampilkanQrGuru'])->middleware(['auth'])->whereNumber('id');
+Route::get('/qr/{type}/cetak', [QrController::class, 'cetak'])->name('qr.cetak');
 Route::get('/admin/general-settings', [PengaturanController::class, 'tampilkanPengaturan'])->middleware(['auth', 'permission:settings.manage']);
 Route::post('/admin/general-settings', [PengaturanController::class, 'simpanPengaturan'])->middleware(['auth', 'permission:settings.manage']);
 Route::get('/admin/audit-log', [AuditController::class, 'daftarAudit'])->middleware(['auth', 'permission:audit.view']);

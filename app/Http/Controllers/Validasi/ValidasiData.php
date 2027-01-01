@@ -47,7 +47,7 @@ trait ValidasiData
     {
         $unique = fn ($kolom) => Rule::unique('users', $kolom)->ignore($id, 'id');
 
-        return ['name' => 'required|string|max:255', 'username' => ['required', 'string', 'max:100', $unique('username')], 'email' => ['nullable', 'email', 'max:255', $unique('email')], 'password' => [$id ? 'nullable' : 'required', 'string', 'min:12', 'max:255'], 'roles' => 'required|array|min:1', 'roles.*' => [Rule::in(array_keys(config('permissions')))], 'active' => 'required|boolean', 'id_guru' => 'nullable|exists:tb_guru,id_guru'];
+        return ['name' => 'required|string|max:255', 'username' => ['required', 'string', 'max:100', $unique('username')], 'email' => ['nullable', 'email', 'max:255', $unique('email')], 'password' => [$id ? 'nullable' : 'required', 'string', 'min:8', 'max:255'], 'roles' => 'required|array|min:1', 'roles.*' => [Rule::in(array_keys(config('permissions')))], 'active' => 'required|boolean', 'id_guru' => 'nullable|exists:tb_guru,id_guru'];
     }
 
     protected function validasiBarisCsv(array $baris, callable $aturan): array

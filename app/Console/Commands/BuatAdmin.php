@@ -16,8 +16,8 @@ class BuatAdmin extends Command
     {
         $username = $this->argument('username') ?? $this->ask('Username');
         $email = $this->ask('Email (opsional)');
-        $password = $this->secret('Password (minimal 12 karakter)');
-        $v = Validator::make(compact('username', 'email', 'password'), ['username' => 'required|string|max:100|unique:users,username', 'email' => 'nullable|email|unique:users,email', 'password' => 'required|string|min:12']);
+        $password = $this->secret('Password (minimal 8 karakter)');
+        $v = Validator::make(compact('username', 'email', 'password'), ['username' => 'required|string|max:100|unique:users,username', 'email' => 'nullable|email|unique:users,email', 'password' => 'required|string|min:8']);
         if ($v->fails()) {
             foreach ($v->errors()->all() as $e) {
                 $this->error($e);

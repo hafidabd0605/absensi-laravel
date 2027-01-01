@@ -10,8 +10,7 @@ use Illuminate\Support\Facades\Storage;
 
 class QrService
 {
-    private const UKURAN = 300;      // sisi QR (px)
-    private const TINGGI_TEKS = 80;  // area teks di bawah QR (px)
+    private const UKURAN = 120;      // sisi QR (px)
 
     /** Kolom yang dibutuhkan untuk kartu: id, nama, nomor (NIS/NUPTK), kode */
     private function kolomKartu(string $type): array
@@ -53,29 +52,71 @@ class QrService
     }
 
     /** Tulis teks rata tengah; dipotong dengan "…" kalau melebihi lebar kartu */
-    private function teksTengah($img, string $teks, int $ukuran, int $baseline, int $warna, int $lebarKartu): void
-    {
+    private function teksTengah(
+        $img,
+        string $teks,
+        int $ukuran,
+        int $baseline,
+        int $warna,
+        int $lebarKartu,
+        int $maksBaris = 2
+    ): int {
         $maks = $lebarKartu - 20;
-        $asli = $teks;
-        $n = mb_strlen($asli);
+        $kata = preg_split('/\s+/', trim($teks));
+        $baris = [];
+        $sementara = '';
 
-        while ($n > 1 && $this->lebarTeks($teks, $ukuran) > $maks) {
-            $n--;
-            $teks = rtrim(mb_substr($asli, 0, $n)) . '…';
+        foreach ($kata as $k) {
+            $coba = $sementara === '' ? $k : $sementara . ' ' . $k;
+
+            if ($this->lebarTeks($coba, $ukuran) <= $maks) {
+                $sementara = $coba;
+            } else {
+                if ($sementara !== '') {
+                    $baris[] = $sementara;
+                }
+
+                $sementara = $k;
+            }
         }
 
-        $x = (int) (($lebarKartu - $this->lebarTeks($teks, $ukuran)) / 2);
-        imagettftext($img, $ukuran, 0, max(0, $x), $baseline, $warna, $this->fontPath(), $teks);
+        if ($sementara !== '') {
+            $baris[] = $sementara;
+        }
+
+        // Tulis setiap baris dengan posisi rata tengah
+        foreach ($baris as $i => $barisTeks) {
+            $lebar = $this->lebarTeks($barisTeks, $ukuran);
+            $x = (int) (($lebarKartu - $lebar) / 2);
+
+            imagettftext(
+                $img,
+                $ukuran,
+                0,
+                max(0, $x),
+                $baseline + ($i * ($ukuran + 5)),
+                $warna,
+                $this->fontPath(),
+                $barisTeks
+            );
+        }
+
+        return count($baris);
     }
 
     private function renderKartu(string $kode, string $nama, string $nomor): string
     {
-        $qrPng = (new PngWriter)->write(new QrCode(data: $kode, size: self::UKURAN, margin: 10))->getString();
+        $qrPng = (new PngWriter)->write(
+            new QrCode(data: $kode, size: self::UKURAN, margin: 10)
+        )->getString();
+
         $qr = imagecreatefromstring($qrPng);
+
         $w = imagesx($qr);
         $h = imagesy($qr);
 
-        $img = imagecreatetruecolor($w, $h + self::TINGGI_TEKS);
+        $img = imagecreatetruecolor($w, $h + 100);
+
         $putih = imagecolorallocate($img, 255, 255, 255);
         $hitam = imagecolorallocate($img, 0, 0, 0);
         $abu = imagecolorallocate($img, 85, 85, 85);
@@ -83,15 +124,61 @@ class QrService
         imagefill($img, 0, 0, $putih);
         imagecopy($img, $qr, 0, 0, 0, 0, $w, $h);
 
-        $this->teksTengah($img, $nama, 15, $h + 25, $hitam, $w);
+        // Tulis nama secara dinamis
+        $jumlahBaris = $this->teksTengah(
+            $img,
+            $nama,
+            8,
+            $h + 15,
+            $hitam,
+            $w
+        );
+
+        // Posisi nomor mengikuti jumlah baris nama
         if ($nomor !== '') {
-            $this->teksTengah($img, $nomor, 13, $h + 52, $hitam, $w);
+            $baselineNomor = $h + 15 + ($jumlahBaris * 13) + 2;
+
+            $this->teksTengah(
+                $img,
+                $nomor,
+                7,
+                $baselineNomor,
+                $abu,
+                $w
+            );
+
+            $tinggiTeks = ($jumlahBaris * 13) + 20;
+        } else {
+            $tinggiTeks = ($jumlahBaris * 13) + 10;
         }
 
-        ob_start();
-        imagepng($img);
+        // Potong gambar sesuai tinggi teks sebenarnya
+        $tinggiAkhir = $h + $tinggiTeks;
 
-        return ob_get_clean();
+        $hasil = imagecreatetruecolor($w, $tinggiAkhir);
+
+        imagefill($hasil, 0, 0, $putih);
+
+        imagecopy(
+            $hasil,
+            $img,
+            0,
+            0,
+            0,
+            0,
+            $w,
+            $tinggiAkhir
+        );
+
+        ob_start();
+        imagepng($hasil);
+        $png = ob_get_clean();
+
+        imagedestroy($qr);
+        imagedestroy($img);
+        imagedestroy($hasil);
+
+        return $png;
     }
 
     /**
@@ -105,7 +192,7 @@ class QrService
         $nomor = (string) ($p->{$this->nomorKolom($type)} ?? '');
 
         $disk = Storage::disk('local');
-        $path = 'qr/' . self::UKURAN . '/' . sha1($p->unique_code . '|' . $nama . '|' . $nomor . '|' . self::UKURAN) . '|v2.png';
+        $path = 'qr/' . self::UKURAN . '/' . sha1($p->unique_code . '|' . $nama . '|' . $nomor . '|' . self::UKURAN) . '|v3.png';
 
         if ($disk->exists($path)) {
             return $disk->get($path);
@@ -125,6 +212,23 @@ class QrService
 
         abort_unless(in_array($type, ['siswa', 'guru']), 404);
 
+        if ($type === 'siswa') {
+            $kelas = DB::table('tb_kelas')
+                ->join('tb_jurusan', 'tb_kelas.id_jurusan', '=', 'tb_jurusan.id')
+                ->select(
+                    'tb_kelas.id_kelas',
+                    'tb_kelas.tingkat',
+                    'tb_kelas.index_kelas',
+                    'tb_jurusan.jurusan'
+                )
+                ->orderBy('tb_kelas.tingkat')
+                ->orderBy('tb_jurusan.jurusan')
+                ->orderBy('tb_kelas.index_kelas')
+                ->get();
+        } else {
+            $kelas = collect();
+        }
+
         $q = DB::table("tb_$type");
         if ($type == 'siswa') {
             $q->join('tb_kelas', 'tb_siswa.id_kelas', '=', 'tb_kelas.id_kelas')
@@ -132,7 +236,7 @@ class QrService
         }
 
         if ($type === 'siswa' && !empty($filter['id_kelas'])) {
-            $q->where('id_kelas', $filter['id_kelas']);
+            $q->where('tb_siswa.id_kelas', $filter['id_kelas']);
         }
 
         $people = $q->select($this->kolomKartu($type))
@@ -148,7 +252,35 @@ class QrService
                 return $p;
             });
 
-        return ['type' => $type, 'people' => $people];
+        return [
+            'type' => $type,
+            'people' => $people,
+            'kelas' => $kelas,
+            'id_kelas' => $filter['id_kelas'] ?? ''
+        ];
+    }
+
+    public function daftarQrCetak(string $type, ?int $idKelas = null)
+    {
+        abort_unless(in_array($type, ['siswa', 'guru']), 404);
+
+        $rows = DB::table("tb_$type");
+
+        if ($type === 'siswa') {
+            $rows->join('tb_kelas', 'tb_siswa.id_kelas', '=', 'tb_kelas.id_kelas')
+                ->join('tb_jurusan', 'tb_kelas.id_jurusan', '=', 'tb_jurusan.id')
+                ->where('tb_siswa.id_kelas', $idKelas);
+        }
+
+        return $rows->select($this->kolomKartu($type))
+            ->orderBy("nama_$type")
+            ->get()
+            ->map(function ($p) use ($type) {
+                $p->qr = 'data:image/png;base64,' .
+                    base64_encode($this->kartuPng($p, $type));
+
+                return $p;
+            });
     }
 
     private function buatGambarQr(string $type, int $id, Pengguna $pengguna): string
@@ -158,6 +290,8 @@ class QrService
         $p = DB::table("tb_$type")
             ->where("id_$type", $id)
             ->select($this->kolomKartu($type))
+            ->join('tb_kelas', 'tb_siswa.id_kelas', '=', 'tb_kelas.id_kelas')
+            ->join('tb_jurusan', 'tb_kelas.id_jurusan', '=', 'tb_jurusan.id')
             ->first();
 
         abort_if(!$p, 404);

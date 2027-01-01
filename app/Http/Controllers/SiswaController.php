@@ -83,7 +83,7 @@ class SiswaController extends Controller
             ->deleteAction()
             ->import(
                 'Gunakan urutan kolom sesuai template. Untuk akun petugas, pisahkan roles dengan titik koma '
-                    . '(contoh: admin;guru), active 1/0, dan password minimal 12 karakter. '
+                    . '(contoh: admin;guru), active 1/0, dan password minimal 8 karakter. '
                     . 'Seluruh impor dibatalkan bila ada baris tidak valid.'
             );
 

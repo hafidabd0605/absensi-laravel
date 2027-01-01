@@ -48,4 +48,22 @@ class QrController extends Controller
     {
         return response()->download($this->service->arsipQrGuru($request->user()), 'qr-guru.zip')->deleteFileAfterSend(true);
     }
+
+    public function cetak(
+        string $type,
+        Request $request,
+        QrService $qrService
+    ) {
+        abort_unless(in_array($type, ['siswa', 'guru']), 404);
+
+        $idKelas = $request->input('id_kelas');
+
+        if ($type === 'siswa') {
+            abort_if(empty($idKelas), 400, 'Silakan pilih kelas terlebih dahulu.');
+        }
+
+        $people = $qrService->daftarQrCetak($type, $idKelas);
+
+        return view('qr.cetak', compact('people', 'type'));
+    }
 }

@@ -21,10 +21,10 @@
                     @else<input id="{{ $field }}" name="{{ $field }}"
                             type="{{ $field === 'password' ? 'password' : ($field === 'tanggal' ? 'date' : ($field === 'email' ? 'email' : 'text')) }}"
                             value="{{ $field === 'password' ? '' : old($field, $row?->$field) }}" class="form-control"
-                            @if ($field === 'password') minlength="12" autocomplete="new-password" @endif>
+                            @if ($field === 'password') minlength="8" autocomplete="new-password" @endif>
                     @endif
                     @if ($field === 'password')
-                        <small class="text-secondary">Minimal 12 karakter. Saat edit, kosongkan untuk mempertahankan
+                        <small class="text-secondary">Minimal 8 karakter. Saat edit, kosongkan untuk mempertahankan
                             password.</small>
                     @endif
                 </div>

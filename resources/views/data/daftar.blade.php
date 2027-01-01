@@ -53,7 +53,7 @@
         <summary class="card-header">Impor CSV</summary>
         <div class="card-body">
             <p>Gunakan urutan kolom sesuai template. Untuk akun petugas, pisahkan roles dengan titik koma (contoh:
-                admin;guru), active 1/0, dan password minimal 12 karakter. Seluruh impor dibatalkan bila ada baris tidak
+                admin;guru), active 1/0, dan password minimal 8 karakter. Seluruh impor dibatalkan bila ada baris tidak
                 valid.</p><a href="/admin/{{ $jenisData }}/template">Unduh template CSV</a>
             <form class="d-flex gap-2 mt-3" method="post" enctype="multipart/form-data"
                 action="/admin/{{ $jenisData }}/import">@csrf<input aria-label="File CSV" type="file" name="file"
