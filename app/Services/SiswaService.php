@@ -10,6 +10,14 @@ use Illuminate\Validation\ValidationException;
 class SiswaService
 {
     public const KOLOM = ['nis' => 'NIS', 'nama_siswa' => 'Nama siswa', 'id_kelas' => 'Kelas', 'jenis_kelamin' => 'Jenis kelamin', 'no_hp' => 'WhatsApp orang tua', 'rfid_code' => 'RFID'];
+    public const KOLOM_CSV = [
+        'nis' => 'NIS',
+        'nama_siswa' => 'Nama siswa',
+        'kelas' => 'Kelas',
+        'jenis_kelamin' => 'Jenis kelamin (L/P)',
+        'no_hp' => 'WhatsApp orang tua',
+        'rfid_code' => 'RFID',
+    ];
 
     // Whitelist query: hanya kolom di sini yang boleh masuk WHERE / ORDER BY
     private const SEARCHABLE = ['nis', 'nama_siswa', 'id_kelas', 'jenis_kelamin', 'no_hp', 'rfid_code'];

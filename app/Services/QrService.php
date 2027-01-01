@@ -289,10 +289,14 @@ class QrService
 
         $p = DB::table("tb_$type")
             ->where("id_$type", $id)
-            ->select($this->kolomKartu($type))
-            ->join('tb_kelas', 'tb_siswa.id_kelas', '=', 'tb_kelas.id_kelas')
-            ->join('tb_jurusan', 'tb_kelas.id_jurusan', '=', 'tb_jurusan.id')
-            ->first();
+            ->select($this->kolomKartu($type));
+
+        if ($type == 'siswa') {
+            $p->join('tb_kelas', 'tb_siswa.id_kelas', '=', 'tb_kelas.id_kelas')
+                ->join('tb_jurusan', 'tb_kelas.id_jurusan', '=', 'tb_jurusan.id');
+        }
+
+        $p = $p->first();
 
         abort_if(!$p, 404);
 
